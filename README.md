@@ -7,8 +7,8 @@ Order Desk gives store staff a front-end dashboard for managing orders across br
 ## Install
 
 1. Activate WooCommerce on a WordPress site running PHP 8.0 or later. Order Desk supports WooCommerce High-Performance Order Storage (HPOS) and legacy order storage.
-2. Download `order-desk-1.0.5.zip` from the release assets. In WordPress, choose **Plugins → Add New Plugin → Upload Plugin**, upload the ZIP and activate **Order Desk**.
-3. In **Order Desk → General**, set the dashboard name, logo, refresh interval, preparation time and paper sizes.
+2. Download `order-desk-1.1.0.zip` from the release assets. In WordPress, choose **Plugins → Add New Plugin → Upload Plugin**, upload the ZIP and activate **Order Desk**.
+3. In **Order Desk → General**, set the dashboard name, logo, refresh interval and preparation time. Set the paper sizes under **Print templates**.
 4. In **Branches and printers**, select an imported Uber store, assign a WooCommerce shipping instance to a pickup branch, or create a standalone branch. Orders without a mapping use **Main branch / Unassigned**.
 5. In **User access**, select a WordPress user and assign a role for each branch. Administrators can access all branches.
 6. Choose **Open dashboard** or sign in at `/order-desk/` relative to the site's home URL. For a site installed at `/shop/`, the dashboard is at `/shop/order-desk/`.
@@ -50,9 +50,15 @@ The panel displays driver details, pickup and delivery estimates, location, trac
 
 ## Printing
 
+Open **Order Desk → Print templates** in WordPress and select **Customer**, **Kitchen** or **Driver label**. Edit the title, header, footer, font size, margins, spacing and visible sections. The sample updates as you type. Use **Print sample** to check the layout without recording an order print. Save each template before switching to another.
+
+The customer receipt shows item prices and totals. The kitchen ticket emphasizes quantities, modifiers, ready time and notes. The driver label highlights the destination and includes an optional Code 128 barcode for printable ASCII order numbers up to 24 characters.
+
+Choose 58, 80 or 100 mm stock or A4. For a 100 mm driver label use 100 × 150 mm stock. Select the corresponding roll width in the printer dialog for thermal receipts. Branch settings override the default paper size, and a user’s manual print preference takes priority over both.
+
 Choose **Kitchen**, **Customer** or **Driver label** in the order panel. Match the printer’s paper size to the selected layout. Manual printouts use the device time zone. Automatic kitchen tickets use the WordPress time zone.
 
-Automatic printing is disabled by default. Enable it in **General** and for the selected branch. Generate a branch key and copy it when displayed. Download the Windows agent from **Branches and printers**, then run it in Windows PowerShell with the branch ID, endpoint and installed printer name.
+Automatic printing is disabled by default. Enable it in **General** and for the selected branch. Generate a branch key and copy it when displayed. Download the current Windows agent from **Branches and printers** to apply the kitchen template’s font, margins and spacing, then run it in Windows PowerShell with the branch ID, endpoint and installed printer name.
 
 ```powershell
 .\printer.ps1 -Endpoint "https://example.com/wp-json/order-desk/v1/print" -Branch "main" -Printer "Kitchen"
