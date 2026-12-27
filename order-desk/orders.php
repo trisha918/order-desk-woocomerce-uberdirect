@@ -54,20 +54,21 @@ function summary($order, string $role): array {
     $status = $order->get_status();
     $stage = $order->get_meta('_md_stage') ?: 'new';
     $delivery = $kind === 'uber' ? delivery($order) : [];
+    $draft = $status === 'checkout-draft';
     $closed = in_array($status, ['cancelled','failed','refunded'], true);
     if ($closed || $status === 'completed' || in_array($delivery['status'] ?? '', ['pickup_complete','dropoff','delivered'], true)) $stage = 'done';
     $warning = '';
-    if (!$closed && $stage !== 'done' && time() > $ready) $warning = 'Preparation overdue';
-    if (!$closed && $kind === 'uber') {
+    if (!$draft && !$closed && $stage !== 'done' && time() > $ready) $warning = 'Preparation overdue';
+    if (!$draft && !$closed && $kind === 'uber') {
         if ($stage === 'ready' && in_array($delivery['status'], ['', 'pending'], true)) $warning = 'Ready, waiting for a driver';
         if ($delivery['stale'] && $delivery['id']) $warning = 'Tracking needs an update';
         if ($target && time() > $target && $delivery['status'] !== 'delivered') $warning = 'Delivery overdue';
         if (in_array($delivery['status'], ['canceled','returned'], true)) $warning = 'Delivery canceled or returned';
     }
-    if ($order->get_meta('_md_job') === 'failed' && !$closed) $warning = 'Kitchen print failed';
+    if ($order->get_meta('_md_job') === 'failed' && !$closed && !$draft) $warning = 'Kitchen print failed';
     $row = [
         'id'=>$order->get_id(), 'number'=>$order->get_order_number(), 'branch'=>branch($order), 'role'=>$role,
-        'created'=>$created, 'status'=>$status, 'stage'=>$stage, 'closed'=>$closed, 'kind'=>$kind, 'method'=>$method,
+        'created'=>$created, 'status'=>$status, 'stage'=>$stage, 'closed'=>$closed, 'draft'=>$draft, 'kind'=>$kind, 'method'=>$method,
         'target'=>$target, 'ready'=>$ready, 'start'=>$ready - $settings['prep']*60, 'warning'=>$warning,
         'count'=>$order->get_item_count(), 'delivery'=>$delivery, 'version'=>version($order)
     ];
@@ -125,6 +126,7 @@ function listing(array $params): array {
                 $key = branch($order);
                 $role = $roles[$key] ?? (current_user_can('manage_options') ? 'admin' : '');
                 if (!$role || ($filter['branch'] && $key !== $filter['branch'])) continue;
+                if ($order->has_status('checkout-draft') && ($report || $role === 'kitchen')) continue;
                 if ($report) {
                     if (in_array($role, ['admin','manager'], true)) report_row($stats, $order, $key);
                     continue;
@@ -135,7 +137,12 @@ function listing(array $params): array {
                 $row = summary($order, $role);
                 $methods[$row['method']] = $row['method'];
                 if ($filter['method'] && !in_array($filter['method'], [$row['kind'], $row['method']], true)) continue;
-                if ($live && $row['stage'] === 'done' && $row['created'] < $today && $row['status'] !== 'completed' && !$row['warning']) continue;
+                if ($live && $row['draft'] && $row['created'] < $today - DAY_IN_SECONDS) continue;
+                if ($live && $row['stage'] === 'done' && !$row['warning']) {
+                    $lastActivity = max($row['created'], $order->get_date_modified()?->getTimestamp() ?? 0,
+                        $row['delivery']['delivered'] ?? 0, $row['delivery']['at'] ?? 0);
+                    if ($lastActivity < $today) continue;
+                }
                 $counts[$row['stage']]++;
                 if ($row['warning']) $alerts++;
                 if ($filter['stage'] && $row['stage'] !== $filter['stage']) continue;
@@ -170,7 +177,7 @@ function report_row(array &$stats, $order, string $key): void {
 
 function detail($order, bool $kitchenTicket = false): array {
     $role = $kitchenTicket ? 'kitchen' : ($order instanceof \WC_Order ? role($order) : '');
-    if (!$order instanceof \WC_Order || $order->get_type() !== 'shop_order' || !$role) {
+    if (!$order instanceof \WC_Order || $order->get_type() !== 'shop_order' || !$role || ($role === 'kitchen' && $order->has_status('checkout-draft'))) {
         throw new \RuntimeException('Order unavailable.');
     }
     $row = summary($order, $role);
@@ -206,7 +213,7 @@ function detail($order, bool $kitchenTicket = false): array {
 function change(array $params): array {
     return locked(absint($params['id']), function ($order) use ($params) {
         $role = role($order);
-        if (!$role || $role === 'view') throw new \RuntimeException('Permission denied.');
+        if (!$role || $role === 'view' || $order->has_status('checkout-draft')) throw new \RuntimeException('Permission denied.');
         if ($params['op'] === 'refresh' && $role !== 'kitchen') {
             refresh_delivery($order);
             return detail($order);
@@ -233,7 +240,7 @@ function change(array $params): array {
                 $message = 'Preparation time '.$value;
                 break;
             case 'status':
-                if ($role === 'kitchen' || !isset(wc_get_order_statuses()[$value])) break;
+                if ($role === 'kitchen' || $value === 'wc-checkout-draft' || !isset(wc_get_order_statuses()[$value])) break;
                 $message = (statuses()['wc-'.$order->get_status()] ?? $order->get_status()).' → '.statuses()[$value];
                 $order->set_status($value);
                 break;

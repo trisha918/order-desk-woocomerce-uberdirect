@@ -8,14 +8,14 @@
  * Developer Email: 3sha.org@gmail.com
  * Development Team: Unlimited Exposure
  * Team URI: https://unlimitedexposure.com/
- * Version: 1.0.0
+ * Version: 1.0.1
  * Requires PHP: 8.0
  * Requires Plugins: woocommerce
  */
 namespace OrderDesk;
 defined('ABSPATH') || exit;
 
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 const ROLES = ['view'=>'Viewer', 'kitchen'=>'Kitchen', 'operator'=>'Operator', 'manager'=>'Branch manager'];
 const PRINTS = ['kitchen'=>'Kitchen', 'customer'=>'Customer', 'label'=>'Driver label'];
 const STAGES = ['new'=>'New', 'prep'=>'Preparing', 'ready'=>'Ready for pickup', 'done'=>'Handed off'];
@@ -109,7 +109,7 @@ function statuses(): array {
     return [
         'wc-pending'=>'Pending payment', 'wc-processing'=>'Processing', 'wc-on-hold'=>'On hold',
         'wc-completed'=>'Completed', 'wc-cancelled'=>'Cancelled', 'wc-refunded'=>'Refunded',
-        'wc-failed'=>'Failed'
+        'wc-failed'=>'Failed', 'wc-checkout-draft'=>'Checkout draft'
     ] + wc_get_order_statuses();
 }
 
@@ -142,6 +142,7 @@ add_action('template_redirect', function () {
         exit;
     }
     if (!access() || !function_exists('wc_get_orders')) wp_die('Dashboard access denied.', '', ['response'=>403]);
+    status_header(200);
     $settings = config();
     $data = [
         'name'=>$settings['name'], 'logo'=>wp_get_attachment_image_url($settings['logo'], 'thumbnail'),

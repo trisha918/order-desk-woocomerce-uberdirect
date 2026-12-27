@@ -98,6 +98,7 @@ function toolbar() {
         ${btn('today','Today')}</section>`;
 }
 function shipment(row) {
+    if (row.draft) return 'Checkout draft';
     const d = row.delivery;
     if (row.kind!=='uber') return esc(row.method);
     const pickup = !['pickup_complete','dropoff','delivered','canceled','returned'].includes(d.status);
@@ -106,7 +107,7 @@ function shipment(row) {
     return esc(label)+(arrival && !['delivered','returned','canceled'].includes(d.status)?' · '+eta(arrival):'');
 }
 function orderCard(row) {
-    const when = row.stage==='done' ? clock(row.created) : row.stage==='new' && row.start>Date.now()/1000 ? 'Start '+clock(row.start) : 'Ready by '+clock(row.ready);
+    const when = row.draft ? 'Created '+clock(row.created) : row.stage==='done' ? clock(row.delivery.delivered||row.created) : row.stage==='new' && row.start>Date.now()/1000 ? 'Start '+clock(row.start) : 'Ready by '+clock(row.ready);
     return `<button class="card ${row.warning?'warning':''}" data-action="open:${row.id}">
         <div><b dir="ltr">#${esc(row.number)}</b><span class="tag ${row.kind}">${esc(kinds[row.kind])}</span></div>
         <div><strong>${esc(row.name||cfg.branches[row.branch]||'Order')}</strong><small>${num(row.count)} ${row.count===1?'item':'items'}</small></div>
@@ -134,7 +135,7 @@ function render() {
     const list = `<div class="table"><table><thead><tr><th>Order</th><th>Customer</th><th>Branch</th><th>Status</th><th>Shipping</th><th>Ready by</th><th>Total</th></tr></thead>
         <tbody>${rows.map(r=>`<tr><td>${btn('open:'+r.id,'#'+esc(r.number))}</td><td>${esc(r.name)}</td><td>${esc(cfg.branches[r.branch]||r.branch)}</td>
         <td>${esc(cfg.status['wc-'+r.status])}<br><small>${cfg.stages[r.stage]}</small></td>
-        <td>${shipment(r)}<br><small class="warn">${esc(r.warning)}</small></td><td>${clock(r.ready)}</td><td>${esc(r.total)}</td></tr>`).join('')}</tbody></table></div>`;
+        <td>${shipment(r)}<br><small class="warn">${esc(r.warning)}</small></td><td>${r.draft?'—':clock(r.ready)}</td><td>${esc(r.total)}</td></tr>`).join('')}</tbody></table></div>`;
     content.innerHTML = (view==='list'?`<section class="counts">${counts}</section>`:'')+
         (view==='board'?`<div class="board">${board}</div>`:list)+
         (!rows.length?'<p class="empty">No matching orders.</p>':'')+
@@ -198,7 +199,7 @@ function tracking(row) {
 }
 function showOrder(row) {
     detail = row;
-    const edit = row.role!=='view';
+    const edit = row.role!=='view' && !row.draft;
     const kitchen = row.role==='kitchen';
     const stageOptions = kitchen?{prep:cfg.stages.prep,ready:cfg.stages.ready}:cfg.stages;
     const field = (key, control) => `<div class="change">${control}${btn('change:'+key,'Apply')}</div>`;
@@ -215,11 +216,11 @@ function showOrder(row) {
             ${item.options.map(option=>`<p class="option">${esc(option)}</p>`).join('')}`).join('')}
         ${row.note?`<p class="note">${esc(row.note)}</p>`:''}
         ${row.totals?.map(line=>'<p>'+esc(line)+'</p>').join('')||''}
-        ${row.kind==='uber'&&!kitchen?`<div id="live">${tracking(row)}</div>`:''}
+        ${row.kind==='uber'&&!kitchen&&!row.draft?`<div id="live">${tracking(row)}</div>`:''}
         ${edit?`<h3>Manage order</h3>
             ${row.closed||row.status==='completed'?'':field('stage',select('stage',stageOptions,row.stage,'Preparation stage'))}
             ${field('ready',`<label>Ready by <input name="ready" type="datetime-local" value="${localDate(row.ready)}"></label>`)}
-            ${kitchen?'':field('status',select('status',cfg.status,'wc-'+row.status,'WooCommerce status'))}
+            ${kitchen?'':field('status',select('status',Object.fromEntries(Object.entries(cfg.status).filter(([id])=>id!=='wc-checkout-draft')),'wc-'+row.status,'WooCommerce status'))}
             ${row.role==='admin'?field('branch',select('branch',cfg.branches,row.branch,'Transfer branch')+'<input name="reason" placeholder="Transfer reason">'):''}
             <h3>Printing</h3><p>${job[row.job]||''}</p>
             <div class="print-buttons">${Object.entries(cfg.prints).filter(([type])=>!kitchen||type==='kitchen').map(([type,name])=>btn('print:'+type,name,'print',type===cfg.prefs.printer?'chosen':'')).join('')}</div>`:''}

@@ -2,7 +2,7 @@
 Contributors: Mohammad Mohseni
 Requires PHP: 8.0
 Requires Plugins: woocommerce
-Stable tag: 1.0.0
+Stable tag: 1.0.1
 
 Order management for WooCommerce with branch permissions, Uber Direct tracking and kitchen printing.
 
