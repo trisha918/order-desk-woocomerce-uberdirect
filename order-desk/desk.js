@@ -142,7 +142,7 @@ function render() {
         <td>${shipment(r)}<br><small class="warn">${esc(r.warning)}</small></td><td>${r.draft?'—':clock(r.ready)}</td><td>${esc(r.total)}</td></tr>`).join('')}</tbody></table></div>`;
     content.innerHTML = (view==='list'?`<section class="counts">${counts}</section>`:'')+
         (view==='board'?`<div class="board">${board}</div>`:list)+
-        (!rows.length?'<p class="empty">No matching orders. '+(view==='board'?btn('history','View order history'):'')+'</p>':'')+
+        (!rows.length?'<p class="empty">'+(filter.scope==='open'&&!filter.q&&!filter.status&&!filter.method&&!filter.attention?'No unfinished orders or active deliveries. ':'No matching orders. ')+(filter.scope!=='history'?btn('history','View order history'):'')+'</p>':'')+
         `<div class="pages">${page>1?btn('prev','Previous'):''}<span>${num(current.total)} ${current.total===1?'order':'orders'} · Page ${num(page)}</span>${page*32<current.total?btn('next','Next'):''}</div>`;
 }
 async function load(silent=false) {
@@ -193,7 +193,8 @@ function tracking(row) {
     const d = row.delivery;
     const c = d.courier || {};
     const link = (url,label) => /^https:\/\//i.test(url||'') ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${label}</a>` : '';
-    return `<h3>Uber Direct delivery</h3><p><strong>${shipment(row)}</strong> · Last update ${clock(d.at)}</p>
+    return `<h3>Uber Direct delivery${d.sandbox?' · Sandbox':''}</h3><p><strong>${shipment(row)}</strong> · Last update ${clock(d.at)}</p>
+        ${d.destination?'<p>Test destination · '+esc(d.destination)+'</p>':''}
         ${d.stale?'<p class="warn">Tracking data is stale</p>':''}
         <p>${[c.name,c.phone_number,c.pin?'PIN '+c.pin:'',c.vehicle_type,c.vehicle_make,c.vehicle_model,c.license_plate].filter(Boolean).map(esc).join(' · ')}</p>
         <p>${d.status==='delivered'?'Delivered '+localDate(d.delivered).replace('T',' '):'Pickup ETA '+clock(d.pickup)+' · Delivery ETA '+clock(d.dropoff)}</p>
@@ -277,7 +278,7 @@ async function action(key) {
             Object.assign(params,{op:'update',field:'status',value:'wc-cancelled',version:detail.version});
         }
         if (op==='cancelDelivery') {
-            if (!confirm('Cancel the Uber delivery for #'+detail.number+'? The order will stay open. Uber may charge a cancellation fee.')) return;
+            if (!confirm('Cancel the Uber delivery for #'+detail.number+'? WooCommerce status will remain '+cfg.status['wc-'+detail.status]+'.'+(detail.delivery.sandbox?'':' Uber may charge a cancellation fee.'))) return;
             Object.assign(params,{op:'cancelDelivery',version:detail.version});
         }
         if (op==='change') {
@@ -364,4 +365,6 @@ dialog.addEventListener('close',()=>{detail=null;});
 window.addEventListener('afterprint',()=>document.querySelector('#print').replaceChildren());
 layout();
 load();
+const requestedOrder = new URLSearchParams(location.search).get('order');
+if (/^[1-9]\d*$/.test(requestedOrder)) action('open:'+requestedOrder).catch(error=>notify(error.message));
 timer=setInterval(()=>{if (!busy && !document.hidden && view!=='report') load(true);},cfg.interval*1000);

@@ -12,6 +12,7 @@ function delivery($order): array {
         'id'=>$order->get_meta('_uber_direct_delivery_id'), 'status'=>$status, 'at'=>$at,
         'tracking'=>$order->get_meta('_uber_direct_tracking_url'),
         'dropoff'=>strtotime($order->get_meta('_uber_direct_eta')) ?: 0,
+        'active'=>!in_array($status, ['delivered','returned','canceled'], true) && (bool)$order->get_meta('_uber_direct_delivery_id'),
         'canCancel'=>in_array($status, ['pending','pickup'], true) && empty($live['picked']) && (bool)$order->get_meta('_uber_direct_delivery_id'),
         'stale'=>!in_array($status, ['delivered','returned','canceled'], true) && (!$at || time()-$at > config()['stale']*60)
     ] + $live;
@@ -80,6 +81,7 @@ function save_delivery($order, array $data, int $at, bool $polled): void {
     if ($previous === 'canceled' && !in_array($status, ['canceled','returned'], true)) return;
     if (!$polled && ($live['at'] ?? 0) > $at) return;
     $live['at'] = $at;
+    if (isset($data['live_mode'])) $live['sandbox'] = $data['live_mode'] === false;
     if ($polled) $live['checked'] = $at;
     foreach (['pickup_eta'=>'pickup','dropoff_eta'=>'dropoff','pickup_dt'=>'picked','dropoff_dt'=>'delivered'] as $field=>$key) {
         if (!empty($data[$field]) && ($time = strtotime($data[$field]))) $live[$key] = $time;

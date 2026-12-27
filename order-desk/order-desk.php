@@ -8,14 +8,14 @@
  * Developer Email: 3sha.org@gmail.com
  * Development Team: Unlimited Exposure
  * Team URI: https://unlimitedexposure.com/
- * Version: 1.0.2
+ * Version: 1.0.3
  * Requires PHP: 8.0
  * Requires Plugins: woocommerce
  */
 namespace OrderDesk;
 defined('ABSPATH') || exit;
 
-const VERSION = '1.0.2';
+const VERSION = '1.0.3';
 const ROLES = ['view'=>'Viewer', 'kitchen'=>'Kitchen', 'operator'=>'Operator', 'manager'=>'Branch manager'];
 const PRINTS = ['kitchen'=>'Kitchen', 'customer'=>'Customer', 'label'=>'Driver label'];
 const STAGES = ['new'=>'New', 'prep'=>'Preparing', 'ready'=>'Ready for pickup', 'done'=>'Handed off'];

@@ -119,11 +119,21 @@ function listing(array $params): array {
         }
         $args['status'] = array_values(array_diff(array_keys(wc_get_order_statuses()), $exclude));
     }
+    $queries = [$args];
+    if ($scope === 'open' && !$filter['status'] && !$report) {
+        $active = ['status'=>['wc-completed','wc-cancelled','wc-failed','wc-refunded']] + $args;
+        $active['md_active_delivery'] = true;
+        if (\Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled()) {
+            $active['meta_query'] = active_delivery_query();
+        }
+        $queries[] = $active;
+    }
     $total = 0;
     $methods = [];
-    do {
-        $orders = wc_get_orders($args);
-        foreach ($orders as $order) {
+    foreach ($queries as $args) {
+        do {
+            $orders = wc_get_orders($args);
+            foreach ($orders as $order) {
                 $key = branch($order);
                 $role = $roles[$key] ?? (current_user_can('manage_options') ? 'admin' : '');
                 if (!$role || ($filter['branch'] && $key !== $filter['branch'])) continue;
@@ -138,22 +148,38 @@ function listing(array $params): array {
                 $row = summary($order, $role);
                 $methods[$row['method']] = $row['method'];
                 if ($filter['method'] && !in_array($filter['method'], [$row['kind'], $row['method']], true)) continue;
-                if ($scope === 'open' && ($row['closed'] || $row['draft'] || ($row['stage'] === 'done' && !$row['warning']))) continue;
+                if ($scope === 'open' && empty($row['delivery']['active']) && ($row['closed'] || $row['draft'] || ($row['stage'] === 'done' && !$row['warning']))) continue;
                 $counts[$row['stage']]++;
                 if ($row['warning']) $alerts++;
                 if ($filter['stage'] && $row['stage'] !== $filter['stage']) continue;
                 if ($filter['attention'] && !$row['warning']) continue;
                 $total++;
                 if ($total > ($page-1)*$limit && count($rows) < $limit) $rows[] = $row;
-        }
-        $args['paged']++;
-    } while (count($orders) === $args['limit']);
+            }
+            $args['paged']++;
+        } while (count($orders) === $args['limit']);
+    }
     if ($report) return $stats;
     foreach ($rows as $row) {
         if ($row['kind'] === 'uber' && !$row['draft']) queue_refresh($row['id'], $row['delivery']);
     }
     return compact('rows','counts','total','methods','alerts');
 }
+
+function active_delivery_query(): array {
+    return [
+        ['key'=>'_uber_direct_delivery_id','compare'=>'EXISTS'],
+        ['relation'=>'OR',
+            ['key'=>'_uber_direct_status','compare'=>'NOT EXISTS'],
+            ['key'=>'_uber_direct_status','compare'=>'NOT IN','value'=>['delivered','returned','canceled']]
+        ]
+    ];
+}
+
+add_filter('woocommerce_order_data_store_cpt_get_orders_query', function ($query, $args) {
+    if (!empty($args['md_active_delivery'])) $query['meta_query'][] = active_delivery_query();
+    return $query;
+}, 10, 2);
 
 function report_row(array &$stats, $order, string $key): void {
     $s = summary($order, 'manager');
@@ -189,6 +215,9 @@ function detail($order, bool $kitchenTicket = false): array {
     }
     if ($role !== 'kitchen') {
         $row['address'] = wp_strip_all_tags(str_replace('<br/>', ', ', $order->get_formatted_shipping_address() ?: $order->get_formatted_billing_address()));
+        if ($order->get_meta('_md_test_destination') && $row['kind'] === 'uber') {
+            $row['delivery']['destination'] = $order->get_meta('_md_test_destination');
+        }
         $row['email'] = $order->get_billing_email();
         $row['phone'] = $order->get_billing_phone();
         $row['recipient'] = $order->get_formatted_shipping_full_name() ?: $row['name'];
