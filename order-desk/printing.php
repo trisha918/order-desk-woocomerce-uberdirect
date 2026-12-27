@@ -2,7 +2,7 @@
 namespace OrderDesk;
 defined('ABSPATH') || exit;
 
-function print_order($order, string $type, string $role, bool $auto = false): array {
+function print_order($order, string $type, string $role, bool $auto = false, ?\DateTimeZone $zone = null): array {
     if (!isset(PRINTS[$type]) || ($role === 'kitchen' && $type !== 'kitchen') || ($auto && $type !== 'kitchen')) {
         throw new \RuntimeException('Printing denied.');
     }
@@ -14,8 +14,8 @@ function print_order($order, string $type, string $role, bool $auto = false): ar
     $copy = ($counts[$type] ?? 0) + 1;
     $lines = [$settings['name'], branches()[$row['branch']] ?? $row['branch'], PRINTS[$type].'  #'.$row['number']];
     if ($copy > 1) $lines[] = 'Reprint · '.$copy;
-    $lines[] = wp_date('Y/m/d H:i', $row['created']).'   '.$row['method'];
-    if ($row['target']) $lines[] = 'Delivery '.wp_date('Y/m/d H:i', $row['target']);
+    $lines[] = wp_date('Y/m/d H:i', $row['created'], $zone).'   '.$row['method'];
+    if ($row['target']) $lines[] = 'Delivery '.wp_date('Y/m/d H:i', $row['target'], $zone);
     if ($type === 'label') {
         $lines[] = $row['recipient'];
         $lines[] = $row['recipientPhone'];
@@ -24,7 +24,7 @@ function print_order($order, string $type, string $role, bool $auto = false): ar
         $lines[] = 'Items '.$row['count'];
     } else {
         if ($type === 'customer') $lines[] = $row['name'];
-        if ($type === 'kitchen') $lines[] = 'Ready by '.wp_date('H:i', $row['ready']);
+        if ($type === 'kitchen') $lines[] = 'Ready by '.wp_date('H:i', $row['ready'], $zone);
         foreach ($row['items'] as $item) {
             $lines[] = $item['qty'].' × '.$item['name'].($type === 'customer' ? '   '.$item['price'] : '');
             foreach ($item['options'] as $option) $lines[] = '• '.$option;

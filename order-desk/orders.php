@@ -10,6 +10,14 @@ function filters(array $params): array {
     return $out;
 }
 
+function device_zone(array $params): \DateTimeZone {
+    $name = $params['zone'] ?? '';
+    if (!is_string($name) || !in_array($name, \DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC), true)) {
+        return wp_timezone();
+    }
+    return new \DateTimeZone($name);
+}
+
 function normalized(string $value): string {
     return strtolower(remove_accents($value));
 }
@@ -100,18 +108,23 @@ function listing(array $params): array {
     $args = ['limit'=>100, 'paged'=>1, 'type'=>'shop_order', 'orderby'=>'date','order'=>'DESC'];
     $from = $filter['from'];
     $to = $filter['to'];
-    foreach ([$from,$to] as $date) {
-        if ($date && !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date)) throw new \RuntimeException('Invalid date.');
-    }
-    if ($from && $to) $args['date_created'] = "$from...$to";
-    elseif ($from) $args['date_created'] = ">=$from";
-    elseif ($to) $args['date_created'] = "<=$to";
+    $zone = device_zone($params);
     if ($filter['status'] && isset(wc_get_order_statuses()[$filter['status']])) $args['status'] = $filter['status'];
     $scope = $filter['scope'] ?: 'today';
     if (!$filter['attention'] && ($filter['q'] || $from || $to || $filter['status'])) $scope = 'history';
     if (!$report && !$filter['q'] && !$from && !$to && !$filter['attention'] && $scope === 'today') {
-        $args['date_created'] = wp_date('Y-m-d');
+        $from = $to = wp_date('Y-m-d', null, $zone);
     }
+    foreach ([$from,$to] as $date) {
+        if ($date && (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date) || !checkdate((int)substr($date,5,2), (int)substr($date,8,2), (int)substr($date,0,4)))) {
+            throw new \RuntimeException('Invalid date.');
+        }
+    }
+    $start = $from ? (new \DateTimeImmutable($from, $zone))->getTimestamp() : null;
+    $end = $to ? (new \DateTimeImmutable($to, $zone))->modify('+1 day')->getTimestamp() - 1 : null;
+    if ($from && $to) $args['date_created'] = "$start...$end";
+    elseif ($from) $args['date_created'] = ">=$start";
+    elseif ($to) $args['date_created'] = "<=$end";
     if (!$filter['status']) {
         $exclude = ['wc-checkout-draft'];
         if ($scope === 'open' || $filter['attention']) {
@@ -252,7 +265,7 @@ function change(array $params): array {
             refresh_delivery($order);
             return detail($order);
         }
-        if ($params['op'] === 'print') return print_order($order, $params['type'], $role);
+        if ($params['op'] === 'print') return print_order($order, $params['type'], $role, false, device_zone($params));
         if (($params['version'] ?? '') !== version($order)) {
             throw new \RuntimeException('The order has changed. Review the latest information.');
         }
@@ -273,7 +286,7 @@ function change(array $params): array {
                 $message = STAGES[$row['stage']].' → '.STAGES[$value];
                 break;
             case 'ready':
-                $time = date_create_immutable_from_format('!Y-m-d\TH:i', $value, wp_timezone());
+                $time = date_create_immutable_from_format('!Y-m-d\TH:i', $value, device_zone($params));
                 if (!$time || $time->format('Y-m-d\TH:i') !== $value) break;
                 $order->update_meta_data('_md_ready', $time->getTimestamp());
                 $message = 'Preparation time '.$value;

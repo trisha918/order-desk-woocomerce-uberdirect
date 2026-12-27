@@ -4,19 +4,16 @@ const app = document.querySelector('#app');
 const dialog = document.querySelector('#detail');
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num = value => Number(value).toLocaleString('en-US');
-const clock = time => time ? dateAt(time).toLocaleTimeString('en-US', {timeZone: zone,hour:'2-digit',minute:'2-digit'}) : '—';
-const zone = /^[+-]/.test(cfg.zone) ? 'UTC' : cfg.zone;
-const dateAt = time => {
-    const offset = /^([+-])(\d\d):(\d\d)$/.exec(cfg.zone);
-    const minutes = offset ? (Number(offset[2])*60+Number(offset[3]))*(offset[1]==='-'?-1:1) : 0;
-    return new Date((time+minutes*60)*1000);
-};
+const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const dateAt = time => new Date(time*1000);
+const clock = time => time ? dateAt(time).toLocaleTimeString('en-US', {hour:'2-digit',minute:'2-digit'}) : '—';
 const localDate = time => {
     if (!Number.isFinite(dateAt(time).getTime())) return '—';
-    const parts = new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(dateAt(time));
+    const parts = new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(dateAt(time));
     const p = Object.fromEntries(parts.map(v=>[v.type,v.value]));
     return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
 };
+const today = () => localDate(Date.now()/1000).slice(0,10);
 const eta = time => {
     const min = Math.ceil((time-Date.now()/1000)/60);
     return min > 0 ? `${num(min)} min from now` : min < 0 ? `${num(-min)} min ago` : 'Now';
@@ -56,7 +53,7 @@ function notify(message) {
     toastTimer = setTimeout(()=>toast.classList.remove('show'),4500);
 }
 async function api(params) {
-    const body = new URLSearchParams({action:'order_desk',nonce:cfg.nonce,data:JSON.stringify(params)});
+    const body = new URLSearchParams({action:'order_desk',nonce:cfg.nonce,data:JSON.stringify({...params,zone})});
     const response = await fetch(cfg.ajax,{method:'POST',body,credentials:'same-origin'});
     const result = await response.json();
     if (!result.success) throw new Error(result.data || 'Could not connect to the store.');
@@ -204,6 +201,7 @@ function tracking(row) {
         ${d.stale?'<p class="warn">Tracking data is stale</p>':''}
         <p>${[c.name,c.phone_number,c.pin?'PIN '+c.pin:'',c.vehicle_type,c.vehicle_make,c.vehicle_model,c.license_plate].filter(Boolean).map(esc).join(' · ')}</p>
         <p>${d.status==='delivered'?'Delivered '+localDate(d.delivered).replace('T',' '):'Pickup ETA '+clock(d.pickup)+' · Delivery ETA '+clock(d.dropoff)}</p>
+        <small>Device time · ${esc(zone)}</small>
         ${d.position?link('https://www.google.com/maps?q='+d.position.join(','),'Driver location'):''}
         ${link(d.tracking,'Track delivery')} ${link(d.proof?.picture,'Delivery photo')} ${link(d.proof?.signature,'Delivery signature')}
         <div class="actions">${row.role!=='view'&&d.id?btn('refresh','Refresh driver status','refresh'):''}
@@ -331,15 +329,15 @@ async function action(key) {
     }
     if (op==='report') {
         view=op;
-        filter={report:true,branch:filter.branch,from:cfg.today,to:cfg.today};
+        filter={report:true,branch:filter.branch,from:today(),to:today()};
     }
     if (op==='saved') {
         view=cfg.prefs.view;
         filter={...cfg.prefs.saved[value].filter};
     }
     if (op==='stage') filter.stage=filter.stage===value?'':value;
-    if (op==='reset') filter=view==='report'?{report:true,from:cfg.today,to:cfg.today}:{scope:filter.scope,attention:filter.attention};
-    if (op==='today') filter.from=filter.to=cfg.today;
+    if (op==='reset') filter=view==='report'?{report:true,from:today(),to:today()}:{scope:filter.scope,attention:filter.attention};
+    if (op==='today') filter.from=filter.to=today();
     if (op!=='reload') toolbar();
     load();
 }

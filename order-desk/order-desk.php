@@ -8,14 +8,14 @@
  * Developer Email: 3sha.org@gmail.com
  * Development Team: Unlimited Exposure
  * Team URI: https://unlimitedexposure.com/
- * Version: 1.0.4
+ * Version: 1.0.5
  * Requires PHP: 8.0
  * Requires Plugins: woocommerce
  */
 namespace OrderDesk;
 defined('ABSPATH') || exit;
 
-const VERSION = '1.0.4';
+const VERSION = '1.0.5';
 const ROLES = ['view'=>'Viewer', 'kitchen'=>'Kitchen', 'operator'=>'Operator', 'manager'=>'Branch manager'];
 const PRINTS = ['kitchen'=>'Kitchen', 'customer'=>'Customer', 'label'=>'Driver label'];
 const STAGES = ['new'=>'New', 'prep'=>'Preparing', 'ready'=>'Ready for pickup', 'done'=>'Handed off'];
@@ -151,7 +151,7 @@ add_action('template_redirect', function () {
         'logout'=>wp_logout_url(url()), 'ajax'=>admin_url('admin-ajax.php'), 'nonce'=>wp_create_nonce('md_desk'),
         'branches'=>array_intersect_key(branches(), access()), 'roles'=>access(), 'prefs'=>preferences(),
         'status'=>statuses(), 'stages'=>STAGES, 'prints'=>PRINTS, 'paper'=>$settings['paper'],
-        'zone'=>wp_timezone_string(), 'today'=>wp_date('Y-m-d')
+        'zone'=>wp_timezone_string()
     ];
     header('Referrer-Policy: same-origin');
     header('X-Frame-Options: SAMEORIGIN');
