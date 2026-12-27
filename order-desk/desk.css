@@ -134,8 +134,5 @@ dialog #toast { left:20px; right:20px; bottom:12px; text-align:center }
 @media print {
     body { background:white!important; color:black!important }
     #app,dialog,#toast { display:none!important }
-    #print { display:block; font:12pt/1.5 Arial,sans-serif; overflow-wrap:anywhere; white-space:pre-wrap }
-    #print article { max-width:100% }
-    #print p { margin:0 0 2mm; break-inside:avoid }
-    #print p:nth-of-type(3),#print .kitchen p:nth-of-type(n+5),#print .label p:nth-of-type(n+5) { font-size:14pt; font-weight:bold }
+    #print { display:block }
 }

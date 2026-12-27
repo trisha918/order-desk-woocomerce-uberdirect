@@ -2,7 +2,7 @@
 Contributors: Mohammad Mohseni
 Requires PHP: 8.0
 Requires Plugins: woocommerce
-Stable tag: 1.0.5
+Stable tag: 1.1.0
 
 Order management for WooCommerce with branch permissions, Uber Direct tracking and kitchen printing.
 
@@ -36,6 +36,10 @@ Activate Uber Direct Integration and configure its credentials, stores and signe
 Reports use recorded preparation start and ready times, driver arrival and pickup times, and scheduled delivery deadlines. A dash indicates that the required timestamps are unavailable. Driver arrival is estimated from the first imminent pickup event. Reports are grouped by the assigned branch.
 
 == Printing ==
+Open Order Desk > Print templates to edit the customer receipt, kitchen ticket or driver label. Customize the title, header, footer, font size, margins, spacing, default paper and visible sections. The sample preview updates immediately. Print sample uses fictional data and does not create an order or increment the print count.
+
+The driver label includes a Code 128 barcode for printable ASCII order numbers up to 24 characters. For a 100 mm label, select 100 x 150 mm stock. For thermal receipts, select the matching roll width in the printer dialog. Download the updated Windows print agent to apply kitchen typography and spacing to automatic tickets.
+
 Manual printing opens the browser print dialog. Select the matching paper size on the printer. Kitchen tickets, customer receipts and driver labels have separate layouts. A repeat print request is marked Reprint. The driver label contains the order reference, recipient, destination and delivery ID when available.
 
 Automatic printing is off by default. To enable it:

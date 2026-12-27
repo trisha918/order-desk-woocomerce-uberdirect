@@ -1,0 +1,71 @@
+#print { display:none }
+.od-sheet,.od-sheet * { box-sizing:border-box }
+.od-sheet {
+    --gap: .7em;
+    --rule: 1px solid #111;
+    width:var(--width);
+    padding:var(--margin);
+    background:white;
+    color:#111;
+    font:var(--size)/1.35 Arial, sans-serif;
+    overflow-wrap:anywhere;
+    white-space:pre-line;
+    text-align:left;
+    margin:0 auto;
+}
+.od-sheet.od-compact { --gap:.4em }
+.od-sheet.od-roomy { --gap:1em }
+.od-sheet .od-brand,.od-title,.od-meta,.od-footer,.od-reprint { text-align:center }
+.od-logo { display:block; margin:0 auto .5em; max-width:65%; max-height:18mm; object-fit:contain }
+.od-name { font-size:1.28em; font-weight:800; letter-spacing:-.025em }
+.od-custom,.od-meta,.od-footer { font-size:.92em; margin-top:.4em }
+.od-heading { border-block:var(--rule); padding:var(--gap) 0; margin-top:var(--gap) }
+.od-title { text-transform:uppercase; font-weight:700; font-size:.84em; letter-spacing:.12em }
+.od-number { font-size:1.65em; font-weight:800; text-align:center; line-height:1.15; margin-top:.12em }
+.od-line,.od-item { display:flex; align-items:baseline; gap:.55em; break-inside:avoid }
+.od-line { margin-top:.25em; justify-content:space-between }
+.od-line strong { text-align:right; max-width:65% }
+.od-item { padding:var(--gap) 0 }
+.od-item + .od-item { border-top:1px dashed #555 }
+.od-items,.od-totals,.od-address,.od-note,.od-footer { margin-top:var(--gap); border-top:var(--rule); padding-top:var(--gap) }
+.od-items { padding-top:0 }
+.od-qty,.od-price,.od-total { font-variant-numeric:tabular-nums }
+.od-qty { flex-shrink:0 }
+.od-price { margin-left:auto; white-space:nowrap }
+.od-option { margin-top:.25em; font-size:.92em }
+.od-option::before { content:"• "; font-weight:bold }
+.od-customer { margin-top:var(--gap); font-weight:bold }
+.od-total { border-block:var(--rule); padding:.5em 0; font-weight:800; font-size:1.22em }
+.od-payment { font-size:.94em; margin-top:var(--gap) }
+.od-note,.od-reprint,.od-ready { border:2px solid #111; padding:.45em; font-weight:700; break-inside:avoid }
+.od-reprint { margin-top:var(--gap); border-style:dashed }
+.od-note b,.od-address b { display:block; font-size:.82em; text-transform:uppercase; letter-spacing:.08em; margin-bottom:.3em }
+.od-kitchen .od-number,.od-label .od-number { font-size:2em }
+.od-kitchen .od-qty { border:2px solid #111; padding:0 .2em; font-size:1.15em }
+.od-kitchen .od-product,.od-kitchen .od-option { font-weight:700 }
+.od-kitchen .od-ready { margin-top:var(--gap); font-size:1.12em }
+.od-address { border:2px solid #111; padding:.65em; margin-bottom:var(--gap); break-inside:avoid }
+.od-recipient { font-weight:800; font-size:1.25em }
+.od-street { margin:.4em 0; font-weight:600 }
+.od-phone { font-weight:700 }
+.od-barcode { width:100%; height:15mm; display:block; margin:var(--gap) auto 0; fill:#000; stroke:none; break-inside:avoid }
+.od-sheet .od-footer { white-space:pre-line }
+.od-tabs,.od-preview-title,.od-check { display:flex; gap:8px; align-items:center; flex-wrap:wrap }
+.od-columns { display:grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap:24px; margin-top:18px }
+.od-controls label { display:block; margin:.5em 0; font-weight:500 }
+.od-controls label.od-check { display:flex }
+.od-controls input:not([type=checkbox]),.od-controls select,.od-controls textarea { display:block; width:100%; margin-top:5px }
+.od-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 12px }
+.od-preview { background:#edf0f3; padding:15px; border-radius:8px; min-width:0 }
+.od-preview-title { justify-content:space-between; margin-bottom:18px }
+#od-paper { overflow:auto; padding:4px 0 16px }
+#od-paper .od-sheet { box-shadow:0 2px 6px #0002 }
+@media screen and (max-width:1000px) { .od-columns { grid-template-columns:1fr } }
+@media print {
+    body:has(> #print) > :not(#print) { display:none!important }
+    body:has(> #print) { background:white!important; margin:0!important; padding:0!important }
+    #print { display:block!important }
+    #print .od-sheet { padding:0; width:calc(var(--width) - 2 * var(--margin)); max-width:100%; margin:0 auto }
+    #print .od-heading,#print .od-brand { break-inside:avoid; break-after:avoid }
+    #print .od-item,#print .od-address,#print .od-note,#print .od-totals { break-inside:avoid }
+}

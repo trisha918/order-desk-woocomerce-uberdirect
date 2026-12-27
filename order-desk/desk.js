@@ -254,14 +254,6 @@ function settings() {
         ${btn('prefs','Save settings','','primary')}</form>
         ${p.saved.map((v,i)=>`<p class="item">${esc(v.name)}${btn('delete:'+i,'Remove')}</p>`).join('')}`);
 }
-function printPage(data) {
-    const size = data.paper==='A4'?'210mm':data.paper+'mm';
-    const target = document.querySelector('#print');
-    target.innerHTML = `<style>@page {size:${data.paper==='A4'?'A4':'auto'};margin:3mm}</style>
-        <article class="${data.type}" style="width:calc(${size} - 6mm)">${cfg.logo&&data.type==='customer'?`<img src="${esc(cfg.logo)}" width="70" alt="">`:''}
-        ${data.lines.map(line=>`<p>${esc(line)}</p>`).join('')}</article>`;
-    window.print();
-}
 async function action(key) {
     const [op,value] = key.split(':');
     if (op==='settings') return settings();
@@ -273,7 +265,7 @@ async function action(key) {
     }
     if (op==='save') return modal('Save filters','<input name="name" placeholder="View name">'+btn('saveView','Save','','primary'));
     if (op==='open') return showOrder(await api({op:'detail',id:value}));
-    if (op==='print') return printPage(await api({op:'print',id:detail.id,type:value}));
+    if (op==='print') return OrderDeskPrint.print(await api({op:'print',id:detail.id,type:value}));
     if (['change','refresh','stageNow','cancelOrder','cancelDelivery'].includes(op)) {
         const params = {op:'refresh',id:detail.id};
         if (op==='stageNow') Object.assign(params,{op:'update',field:'stage',value,version:detail.version});
@@ -366,7 +358,6 @@ document.querySelector('#app').addEventListener('input',event=>{
     searchTimer=setTimeout(()=>load(),event.target.name==='q'?350:0);
 });
 dialog.addEventListener('close',()=>{detail=null;});
-window.addEventListener('afterprint',()=>document.querySelector('#print').replaceChildren());
 layout();
 load();
 const requestedOrder = new URLSearchParams(location.search).get('order');

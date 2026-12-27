@@ -10,6 +10,10 @@ add_action('admin_enqueue_scripts', function ($page) {
     if ($page !== 'toplevel_page_order-desk') return;
     wp_enqueue_media();
     wp_enqueue_script('md-admin', plugin_dir_url(__FILE__).'admin.js', ['jquery'], VERSION, true);
+    if (($_GET['tab'] ?? '') === 'templates') {
+        wp_enqueue_style('od-print', plugin_dir_url(__FILE__).'print.css', [], VERSION);
+        wp_enqueue_script('od-print', plugin_dir_url(__FILE__).'print.js', [], VERSION, true);
+    }
 });
 
 function shipping_instances(): array {
@@ -41,16 +45,21 @@ function save_admin(string $tab): string {
         update_user_meta($user, 'order_desk_access', $roles);
         return $notice;
     }
+    if ($tab === 'templates') {
+        $type = sanitize_key($data['template_type'] ?? '');
+        if (!isset(PRINTS[$type])) return 'Choose a print template.';
+        $settings['templates'][$type] = sanitize_template($type, $data);
+        $settings['paper'][$type] = paper($data['paper'] ?? '');
+        if ($type === 'customer') $settings['footer'] = $settings['templates'][$type]['footer'];
+    }
     if ($tab === 'general') {
         $settings['name'] = sanitize_text_field($data['name']) ?: 'Order Desk';
         $settings['logo'] = absint($data['logo']);
         $settings['accent'] = sanitize_hex_color($data['accent']) ?: '#176c56';
-        $settings['footer'] = sanitize_textarea_field($data['footer']);
         $settings['auto'] = isset($data['auto']);
         foreach (['interval'=>[10,120],'prep'=>[1,240],'stale'=>[1,120]] as $key=>[$min,$max]) {
             $settings[$key] = max($min, min($max, absint($data[$key])));
         }
-        foreach (PRINTS as $key=>$label) $settings['paper'][$key] = paper($data[$key]);
     }
     if ($tab === 'branches') {
         $key = $data['branch'] ?? '';
@@ -92,7 +101,7 @@ function paper_fields(array $values): void {
 
 function admin(): void {
     if (!current_user_can('manage_options') || !function_exists('wc_get_orders')) return;
-    $tabs = ['general'=>'General','branches'=>'Branches and printers','access'=>'User access'];
+    $tabs = ['general'=>'General','templates'=>'Print templates','branches'=>'Branches and printers','access'=>'User access'];
     $tab = sanitize_key($_GET['tab'] ?? 'general');
     if (!isset($tabs[$tab])) $tab = 'general';
     $notice = isset($_POST['md_save']) ? save_admin($tab) : '';
@@ -111,7 +120,7 @@ function admin(): void {
     </h2>
     <?php if ($notice): ?><div class="notice notice-info"><p><?php echo esc_html($notice); ?></p></div><?php endif; ?>
     <div class="card" style="max-width:none;padding:24px">
-    <?php if ($tab !== 'general'): ?>
+    <?php if (in_array($tab, ['access','branches'], true)): ?>
     <form method="get">
         <input type="hidden" name="page" value="order-desk"><input type="hidden" name="tab" value="<?php echo esc_attr($tab); ?>">
         <?php if ($tab === 'branches'): ?>
@@ -145,9 +154,9 @@ function admin(): void {
         <?php endforeach; ?>
         <h2>Printing</h2>
         <p><label><input type="checkbox" name="auto" <?php checked($settings['auto']); ?>> Enable automatic kitchen printing for selected branches</label></p>
-        <p>Default paper size in millimeters</p>
-        <?php paper_fields($settings['paper']); ?>
-        <p><label>Customer receipt footer<br><textarea name="footer" rows="3" class="large-text"><?php echo esc_textarea($settings['footer']); ?></textarea></label></p>
+        <a href="<?php echo esc_url(add_query_arg('tab','templates',$base)); ?>">Edit print templates and default paper sizes</a>
+    <?php elseif ($tab === 'templates'): ?>
+        <?php template_editor(); ?>
     <?php elseif ($tab === 'branches'): ?>
         <?php $print = $settings['printing'][$key] ?? []; ?>
         <p>Uber branches are imported from the delivery plugin. For pickup, select a dedicated shipping method for each branch and enter its name.</p>

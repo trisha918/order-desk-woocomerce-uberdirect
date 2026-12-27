@@ -12,34 +12,66 @@ function print_order($order, string $type, string $role, bool $auto = false, ?\D
     $paper = (!$auto ? preferences()['paper'] : '') ?: ($store[$type] ?? '') ?: $settings['paper'][$type];
     $counts = (array)$order->get_meta('_md_prints');
     $copy = ($counts[$type] ?? 0) + 1;
-    $lines = [$settings['name'], branches()[$row['branch']] ?? $row['branch'], PRINTS[$type].'  #'.$row['number']];
-    if ($copy > 1) $lines[] = 'Reprint · '.$copy;
-    $lines[] = wp_date('Y/m/d H:i', $row['created'], $zone).'   '.$row['method'];
-    if ($row['target']) $lines[] = 'Delivery '.wp_date('Y/m/d H:i', $row['target'], $zone);
+    $template = print_template($type);
+    $fields = $template['sections'];
+    $enabled = fn($key) => in_array($key, $fields, true);
+    $data = [
+        'number'=>$row['number'], 'copy'=>$copy, 'count'=>$row['count'],
+        'branch'=>$enabled('branch') ? (branches()[$row['branch']] ?? $row['branch']) : '',
+        'placed'=>$enabled('placed') ? wp_date('Y/m/d H:i', $row['created'], $zone) : '',
+        'method'=>$enabled('method') ? $row['method'] : '',
+        'target'=>$enabled('target') && $row['target'] ? wp_date('Y/m/d H:i', $row['target'], $zone) : '',
+        'note'=>$enabled('note') ? $row['note'] : ''
+    ];
     if ($type === 'label') {
-        $lines[] = $row['recipient'];
-        $lines[] = $row['recipientPhone'];
-        $lines[] = $row['address'];
-        $lines[] = $row['delivery']['id'] ?? '';
-        $lines[] = 'Items '.$row['count'];
+        $data['recipient'] = $row['recipient'];
+        $data['address'] = $row['delivery']['destination'] ?? $row['address'];
+        $data['phone'] = $enabled('phone') ? $row['recipientPhone'] : '';
+        $data['delivery'] = $enabled('delivery') ? ($row['delivery']['id'] ?? '') : '';
     } else {
-        if ($type === 'customer') $lines[] = $row['name'];
-        if ($type === 'kitchen') $lines[] = 'Ready by '.wp_date('H:i', $row['ready'], $zone);
-        foreach ($row['items'] as $item) {
-            $lines[] = $item['qty'].' × '.$item['name'].($type === 'customer' ? '   '.$item['price'] : '');
-            foreach ($item['options'] as $option) $lines[] = '• '.$option;
+        $data['items'] = $row['items'];
+        if ($type === 'kitchen') {
+            foreach ($data['items'] as &$item) unset($item['price']);
+            unset($item);
         }
-        if ($row['note']) $lines[] = 'Note · '.$row['note'];
-        if ($type === 'customer') {
-            foreach ($row['totals'] as $line) $lines[] = $line;
-            $lines[] = $row['payment'].' · '.($row['paid'] ? 'Paid' : 'Unpaid');
-            $lines[] = $settings['footer'];
+        if (!$enabled('options')) {
+            foreach ($data['items'] as &$item) $item['options'] = [];
+            unset($item);
+        }
+        if ($type === 'kitchen') {
+            $data['ready'] = $enabled('ready') ? wp_date('H:i', $row['ready'], $zone) : '';
+        } else {
+            $data['name'] = $enabled('customer') ? $row['name'] : '';
+            $data['totals'] = $row['totalRows'];
+            $data['payment'] = $enabled('payment') ? $row['payment'] : '';
+            $data['paid'] = $row['paid'];
         }
     }
     $counts[$type] = $copy;
     $order->update_meta_data('_md_prints', $counts);
     record($order, 'Print requested '.PRINTS[$type].' · '.$copy, $auto ? 'Automatic printing' : '');
-    return ['paper'=>$paper, 'type'=>$type, 'lines'=>array_values(array_filter($lines, 'strlen'))];
+    $result = ['paper'=>$paper, 'type'=>$type, 'template'=>$template, 'name'=>$settings['name']];
+    if ($auto) {
+        return $result + ['lines'=>kitchen_lines($data, $template, $settings['name'])];
+    }
+    return $result + ['row'=>$data, 'logo'=>$template['logo'] ? wp_get_attachment_image_url($settings['logo'], 'thumbnail') : ''];
+}
+
+function kitchen_lines(array $data, array $template, string $name): array {
+    $lines = [$name, $data['branch'], $template['title'].'  #'.$data['number'], $template['header']];
+    if ($data['copy'] > 1) $lines[] = 'REPRINT · '.$data['copy'];
+    $lines[] = trim($data['placed'].'   '.$data['method']);
+    if ($data['target']) $lines[] = 'Scheduled '.$data['target'];
+    if ($data['ready']) $lines[] = 'READY BY '.$data['ready'];
+    $lines[] = str_repeat('-', 20);
+    foreach ($data['items'] as $item) {
+        $lines[] = $item['qty'].' x '.$item['name'];
+        foreach ($item['options'] as $option) $lines[] = '  • '.$option;
+    }
+    if ($data['note']) $lines[] = 'NOTE · '.$data['note'];
+    $lines[] = str_repeat('-', 20);
+    $lines[] = $template['footer'];
+    return array_values(array_filter($lines, 'strlen'));
 }
 
 function auto_enabled(string $key): bool {

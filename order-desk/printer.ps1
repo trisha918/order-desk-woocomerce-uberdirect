@@ -13,8 +13,9 @@ $device.PrinterSettings.PrinterName = $Printer
 if (-not $device.PrinterSettings.IsValid) { throw 'Printer not found.' }
 $device.PrintController = New-Object System.Drawing.Printing.StandardPrintController
 $device.DefaultPageSettings.Margins = New-Object System.Drawing.Printing.Margins(12,12,12,12)
-$font = New-Object System.Drawing.Font('Tahoma', 11)
-$bold = New-Object System.Drawing.Font('Tahoma', 13, [System.Drawing.FontStyle]::Bold)
+$font = New-Object System.Drawing.Font('Arial', 10)
+$bold = New-Object System.Drawing.Font('Arial', 12, [System.Drawing.FontStyle]::Bold)
+$heading = New-Object System.Drawing.Font('Arial', 16, [System.Drawing.FontStyle]::Bold)
 $format = New-Object System.Drawing.StringFormat
 $format.Alignment = [System.Drawing.StringAlignment]::Near
 $secret = Read-Host 'Branch print key' -AsSecureString
@@ -32,7 +33,14 @@ $device.add_PrintPage({
     $top = $area.Top
     while ($script:index -lt $script:lines.Count) {
         $line = $script:lines[$script:index]
-        $style = if ($script:index -ge 2) { $bold } else { $font }
+        $style = if ($line -match ' #\S+$') { $heading } elseif ($line -match '^(\d+ x |READY BY|NOTE|REPRINT)') { $bold } else { $font }
+        $format.Alignment = if ($style -eq $heading -or $script:index -eq 0) { 'Center' } else { 'Near' }
+        if ($line -match '^-+$') {
+            $event.Graphics.DrawLine([System.Drawing.Pens]::Black,$area.Left,$top+3,$area.Right,$top+3)
+            $top += 8
+            $script:index++
+            continue
+        }
         $height = $event.Graphics.MeasureString($line, $style, $area.Width, $format).Height
         if ($top + $height -gt $area.Bottom -and $top -gt $area.Top) {
             $event.HasMorePages = $true
@@ -40,7 +48,7 @@ $device.add_PrintPage({
         }
         $rect = [System.Drawing.RectangleF]::new($area.Left, $top, $area.Width, $height)
         $event.Graphics.DrawString($line, $style, [System.Drawing.Brushes]::Black, $rect, $format)
-        $top += $height + 4
+        $top += $height + $script:spacing
         $script:index++
     }
     $event.HasMorePages = $false
@@ -55,12 +63,22 @@ try {
                 try {
                     $script:lines = @($job.lines)
                     $script:index = 0
+                    $points = if ($job.template.size) { [int]$job.template.size } else { 11 }
+                    $margin = if ($job.template.margin) { [int]($job.template.margin * 100 / 25.4) } else { 12 }
+                    $script:spacing = switch ($job.template.spacing) { 'compact' {2} 'roomy' {8} default {4} }
+                    $font.Dispose()
+                    $bold.Dispose()
+                    $heading.Dispose()
+                    $font = [System.Drawing.Font]::new('Arial', $points)
+                    $bold = [System.Drawing.Font]::new('Arial', ($points+1), [System.Drawing.FontStyle]::Bold)
+                    $heading = [System.Drawing.Font]::new('Arial', ($points+5), [System.Drawing.FontStyle]::Bold)
+                    $device.DefaultPageSettings.Margins = [System.Drawing.Printing.Margins]::new($margin,$margin,$margin,$margin)
                     $device.DocumentName = 'Order Desk #' + $job.id
                     if ($job.paper -eq 'A4') {
                         $device.DefaultPageSettings.PaperSize = [System.Drawing.Printing.PaperSize]::new('A4',827,1169)
                     } else {
                         $width = [int]([double]$job.paper * 100 / 25.4)
-                        $height = [int](140 + $script:lines.Count * 38)
+                        $height = [int](140 + $script:lines.Count * ($points*2 + $script:spacing + 10))
                         $device.DefaultPageSettings.PaperSize = [System.Drawing.Printing.PaperSize]::new('Receipt',$width,$height)
                     }
                     $device.Print()
@@ -82,5 +100,6 @@ try {
     $device.Dispose()
     $font.Dispose()
     $bold.Dispose()
+    $heading.Dispose()
     $format.Dispose()
 }

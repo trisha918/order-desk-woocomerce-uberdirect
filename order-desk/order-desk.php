@@ -8,14 +8,14 @@
  * Developer Email: 3sha.org@gmail.com
  * Development Team: Unlimited Exposure
  * Team URI: https://unlimitedexposure.com/
- * Version: 1.0.5
+ * Version: 1.1.0
  * Requires PHP: 8.0
  * Requires Plugins: woocommerce
  */
 namespace OrderDesk;
 defined('ABSPATH') || exit;
 
-const VERSION = '1.0.5';
+const VERSION = '1.1.0';
 const ROLES = ['view'=>'Viewer', 'kitchen'=>'Kitchen', 'operator'=>'Operator', 'manager'=>'Branch manager'];
 const PRINTS = ['kitchen'=>'Kitchen', 'customer'=>'Customer', 'label'=>'Driver label'];
 const STAGES = ['new'=>'New', 'prep'=>'Preparing', 'ready'=>'Ready for pickup', 'done'=>'Handed off'];
@@ -162,9 +162,11 @@ add_action('template_redirect', function () {
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?php echo esc_html($settings['name']); ?> | Orders</title>
     <link rel="stylesheet" href="<?php echo esc_url($asset.'desk.css?v='.VERSION); ?>">
+    <link rel="stylesheet" href="<?php echo esc_url($asset.'print.css?v='.VERSION); ?>">
     </head><body>
     <div id="app"></div><dialog id="detail"></dialog><div id="toast" role="status"></div><div id="print"></div>
     <script>window.desk = <?php echo wp_json_encode($data, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;</script>
+    <script src="<?php echo esc_url($asset.'print.js?v='.VERSION); ?>"></script>
     <script src="<?php echo esc_url($asset.'desk.js?v='.VERSION); ?>"></script>
     </body></html>
     <?php
@@ -196,5 +198,6 @@ add_action('wp_ajax_order_desk', function () {
 
 require __DIR__.'/orders.php';
 require __DIR__.'/uber.php';
+require __DIR__.'/print-templates.php';
 require __DIR__.'/printing.php';
 if (is_admin()) require __DIR__.'/admin.php';

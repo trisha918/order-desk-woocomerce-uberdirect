@@ -237,8 +237,13 @@ function detail($order, bool $kitchenTicket = false): array {
         $row['recipientPhone'] = $order->get_shipping_phone() ?: $row['phone'];
         $row['payment'] = $order->get_payment_method_title();
         $row['totals'] = [];
+        $row['totalRows'] = [];
         foreach ($order->get_order_item_totals() as $line) {
             $row['totals'][] = html_entity_decode(wp_strip_all_tags($line['label'].' '.$line['value']), ENT_QUOTES, 'UTF-8');
+            $row['totalRows'][] = [
+                rtrim(wp_strip_all_tags($line['label']), ': '),
+                html_entity_decode(wp_strip_all_tags($line['value']), ENT_QUOTES, 'UTF-8')
+            ];
         }
         $row['paid'] = $order->is_paid();
         $row['history'] = [];
