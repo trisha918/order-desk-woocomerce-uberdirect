@@ -243,6 +243,11 @@ function change(array $params): array {
     return locked(absint($params['id']), function ($order) use ($params) {
         $role = role($order);
         if (!$role || $role === 'view' || $order->has_status('checkout-draft')) throw new \RuntimeException('Permission denied.');
+        if ($params['op'] === 'track' && $role !== 'kitchen') {
+            $delivery = delivery($order);
+            if ($delivery['active'] && time() - ($delivery['checked'] ?? 0) >= 30) refresh_delivery($order);
+            return detail($order);
+        }
         if ($params['op'] === 'refresh' && $role !== 'kitchen') {
             refresh_delivery($order);
             return detail($order);

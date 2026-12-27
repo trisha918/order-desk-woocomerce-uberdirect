@@ -167,10 +167,16 @@ async function load(silent=false) {
         render();
         document.querySelector('#sync').innerHTML = '<i></i> Last updated '+clock(Date.now()/1000);
         if (silent && detail && dialog.open && !busy) {
-            const updated = await api({op:'detail',id:detail.id});
+            const track = detail.delivery.active && !['view','kitchen'].includes(detail.role);
+            const updated = await api({op:track?'track':'detail',id:detail.id});
             if (dialog.open && detail?.id===updated.id && !busy) {
-                if (updated.version!==detail.version) notify('The order has changed. Reopen the order to edit it.');
-                if (updated.version===detail.version) {
+                if (updated.version!==detail.version) {
+                    if (updated.status===detail.status && updated.branch===detail.branch && updated.delivery.status!==detail.delivery.status) {
+                        showOrder(updated);
+                    } else {
+                        notify('The order has changed. Reopen the order to edit it.');
+                    }
+                } else {
                     detail = updated;
                     const live = dialog.querySelector('#live');
                     if (live) live.innerHTML=tracking(updated);
