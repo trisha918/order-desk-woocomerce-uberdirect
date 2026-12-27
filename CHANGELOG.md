@@ -1,5 +1,9 @@
 # Order Desk release history
 
+## [1.1.0](https://github.com/trisha918/order-desk-woocomerce-uberdirect/releases/tag/v1.1.0) — Editable print templates
+
+Adds a WordPress print editor with a live sample and test printing. Redesigns customer receipts, kitchen tickets and driver labels with configurable sections, typography, spacing and margins. Adds optional order barcodes and updates the Windows kitchen print agent.
+
 ## [1.0.5](https://github.com/trisha918/order-desk-woocomerce-uberdirect/releases/tag/v1.0.5) — Device-local timestamps and date filters
 
 Uses the browser time zone for delivery estimates, order history, date filters, preparation times and manual printouts. Automatic kitchen tickets use the WordPress time zone.
