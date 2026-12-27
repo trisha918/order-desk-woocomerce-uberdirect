@@ -4,6 +4,7 @@ defined('ABSPATH') || exit;
 
 function delivery($order): array {
     $live = (array)$order->get_meta('_md_live');
+    unset($live[0]);
     $event = (array)$order->get_meta('_uber_direct_webhook_event');
     $status = $order->get_meta('_uber_direct_status');
     $at = max((int)($event['time'] ?? 0), (int)($live['at'] ?? 0));
@@ -11,6 +12,7 @@ function delivery($order): array {
         'id'=>$order->get_meta('_uber_direct_delivery_id'), 'status'=>$status, 'at'=>$at,
         'tracking'=>$order->get_meta('_uber_direct_tracking_url'),
         'dropoff'=>strtotime($order->get_meta('_uber_direct_eta')) ?: 0,
+        'canCancel'=>in_array($status, ['pending','pickup'], true) && empty($live['picked']) && (bool)$order->get_meta('_uber_direct_delivery_id'),
         'stale'=>!in_array($status, ['delivered','returned','canceled'], true) && (!$at || time()-$at > config()['stale']*60)
     ] + $live;
 }
@@ -35,6 +37,18 @@ add_action('order_desk_refresh', function ($id) {
 });
 
 function refresh_delivery($order): void {
+    request_delivery($order, false);
+}
+
+function cancel_delivery($order): void {
+    if (!delivery($order)['canCancel']) throw new \RuntimeException('This delivery is no longer eligible for cancellation.');
+    refresh_delivery($order);
+    if (!delivery($order)['canCancel']) throw new \RuntimeException('Uber updated the delivery. Cancellation is no longer available.');
+    request_delivery($order, true);
+    record($order, 'Canceled Uber delivery');
+}
+
+function request_delivery($order, bool $cancel): void {
     $id = $order->get_meta('_uber_direct_delivery_id');
     $org = $order->get_meta('_uber_selected_org_id');
     if (!$id || !$org || !class_exists('\Uber_Direct_API') || !defined('Uber_Direct_API_URL_DELIVERIES')) {
@@ -43,10 +57,14 @@ function refresh_delivery($order): void {
     $token = \Uber_Direct_API::get_access_token();
     if (!$token) throw new \RuntimeException('Connection to Uber Direct failed.');
     $endpoint = sprintf(Uber_Direct_API_URL_DELIVERIES, rawurlencode($org)).'/'.rawurlencode($id);
-    $response = wp_remote_get($endpoint, [
+    $args = [
         'headers'=>['Authorization'=>'Bearer '.$token], 'timeout'=>8, 'redirection'=>0
-    ]);
+    ];
+    $response = $cancel ? wp_remote_post($endpoint.'/cancel', $args) : wp_remote_get($endpoint, $args);
     $data = json_decode(wp_remote_retrieve_body($response), true);
+    if ($cancel && (($data['status'] ?? '') !== 'canceled' || ($data['id'] ?? '') !== $id || wp_remote_retrieve_response_code($response) !== 200)) {
+        throw new \RuntimeException('Uber did not confirm cancellation. Refresh the delivery before trying again.');
+    }
     if (wp_remote_retrieve_response_code($response) !== 200 || ($data['id'] ?? '') !== $id || empty($data['status'])) {
         throw new \RuntimeException('Uber returned no new status. Previous data retained.');
     }
@@ -55,6 +73,7 @@ function refresh_delivery($order): void {
 
 function save_delivery($order, array $data, int $at, bool $polled): void {
     $live = (array)$order->get_meta('_md_live');
+    unset($live[0]);
     $previous = $order->get_meta('_uber_direct_status');
     $status = sanitize_key($data['status']);
     if (in_array($previous, ['delivered','returned'], true) && $status !== $previous) return;
@@ -69,6 +88,10 @@ function save_delivery($order, array $data, int $at, bool $polled): void {
     if (in_array($status, ['pickup_complete','dropoff'], true)) $live['picked'] ??= $at;
     if ($status === 'pickup' && !empty($data['courier_imminent'])) $live['arrival'] ??= $at;
     $courier = $data['courier'] ?? [];
+    if (!empty($courier['public_phone_info']['phone_number'])) {
+        $courier['phone_number'] = $courier['public_phone_info']['phone_number'];
+        $live['courier']['pin'] = sanitize_text_field($courier['public_phone_info']['pin_code'] ?? '');
+    }
     foreach (['name','phone_number','vehicle_type','vehicle_make','vehicle_model','license_plate'] as $field) {
         if (isset($courier[$field])) $live['courier'][$field] = sanitize_text_field($courier[$field]);
     }

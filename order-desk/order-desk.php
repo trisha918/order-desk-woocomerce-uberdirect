@@ -8,14 +8,14 @@
  * Developer Email: 3sha.org@gmail.com
  * Development Team: Unlimited Exposure
  * Team URI: https://unlimitedexposure.com/
- * Version: 1.0.1
+ * Version: 1.0.2
  * Requires PHP: 8.0
  * Requires Plugins: woocommerce
  */
 namespace OrderDesk;
 defined('ABSPATH') || exit;
 
-const VERSION = '1.0.1';
+const VERSION = '1.0.2';
 const ROLES = ['view'=>'Viewer', 'kitchen'=>'Kitchen', 'operator'=>'Operator', 'manager'=>'Branch manager'];
 const PRINTS = ['kitchen'=>'Kitchen', 'customer'=>'Customer', 'label'=>'Driver label'];
 const STAGES = ['new'=>'New', 'prep'=>'Preparing', 'ready'=>'Ready for pickup', 'done'=>'Handed off'];
@@ -183,7 +183,7 @@ add_action('wp_ajax_order_desk', function () {
             'list','report'=>listing($params),
             'settings'=>user_settings($params),
             'detail'=>detail(wc_get_order(absint($params['id']))),
-            'update','print','refresh'=>change($params),
+            'update','print','refresh','cancelDelivery'=>change($params),
             default=>throw new \RuntimeException('Invalid operation.')
         };
         wp_send_json_success($result);

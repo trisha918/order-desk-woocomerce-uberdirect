@@ -4,7 +4,7 @@ defined('ABSPATH') || exit;
 
 function filters(array $params): array {
     $out = [];
-    foreach (['q','branch','method','status','stage','from','to','attention'] as $key) {
+    foreach (['q','branch','method','status','stage','from','to','attention','scope'] as $key) {
         $out[$key] = sanitize_text_field($params[$key] ?? '');
     }
     return $out;
@@ -107,22 +107,23 @@ function listing(array $params): array {
     elseif ($from) $args['date_created'] = ">=$from";
     elseif ($to) $args['date_created'] = "<=$to";
     if ($filter['status'] && isset(wc_get_order_statuses()[$filter['status']])) $args['status'] = $filter['status'];
-    $live = !$report && !$filter['status'] && !$filter['q'] && !$from && !$to && !$filter['stage'];
-    $today = (new \DateTimeImmutable('today', wp_timezone()))->getTimestamp();
-    $queries = [$args];
-    if ($live) {
-        $inactive = ['wc-completed','wc-cancelled','wc-failed','wc-refunded'];
-        $queries = [
-            ['status'=>array_diff(array_keys(wc_get_order_statuses()), $inactive)] + $args,
-            ['status'=>'wc-completed','date_modified'=>'>='.$today] + $args
-        ];
+    $scope = $filter['scope'] ?: 'today';
+    if (!$filter['attention'] && ($filter['q'] || $from || $to || $filter['status'])) $scope = 'history';
+    if (!$report && !$filter['q'] && !$from && !$to && !$filter['attention'] && $scope === 'today') {
+        $args['date_created'] = wp_date('Y-m-d');
+    }
+    if (!$filter['status']) {
+        $exclude = ['wc-checkout-draft'];
+        if ($scope === 'open' || $filter['attention']) {
+            $exclude = array_merge($exclude, ['wc-completed','wc-cancelled','wc-failed','wc-refunded']);
+        }
+        $args['status'] = array_values(array_diff(array_keys(wc_get_order_statuses()), $exclude));
     }
     $total = 0;
     $methods = [];
-    foreach ($queries as $args) {
-        do {
-            $orders = wc_get_orders($args);
-            foreach ($orders as $order) {
+    do {
+        $orders = wc_get_orders($args);
+        foreach ($orders as $order) {
                 $key = branch($order);
                 $role = $roles[$key] ?? (current_user_can('manage_options') ? 'admin' : '');
                 if (!$role || ($filter['branch'] && $key !== $filter['branch'])) continue;
@@ -137,25 +138,19 @@ function listing(array $params): array {
                 $row = summary($order, $role);
                 $methods[$row['method']] = $row['method'];
                 if ($filter['method'] && !in_array($filter['method'], [$row['kind'], $row['method']], true)) continue;
-                if ($live && $row['draft'] && $row['created'] < $today - DAY_IN_SECONDS) continue;
-                if ($live && $row['stage'] === 'done' && !$row['warning']) {
-                    $lastActivity = max($row['created'], $order->get_date_modified()?->getTimestamp() ?? 0,
-                        $row['delivery']['delivered'] ?? 0, $row['delivery']['at'] ?? 0);
-                    if ($lastActivity < $today) continue;
-                }
+                if ($scope === 'open' && ($row['closed'] || $row['draft'] || ($row['stage'] === 'done' && !$row['warning']))) continue;
                 $counts[$row['stage']]++;
                 if ($row['warning']) $alerts++;
                 if ($filter['stage'] && $row['stage'] !== $filter['stage']) continue;
                 if ($filter['attention'] && !$row['warning']) continue;
                 $total++;
                 if ($total > ($page-1)*$limit && count($rows) < $limit) $rows[] = $row;
-            }
-            $args['paged']++;
-        } while (count($orders) === $args['limit']);
-    }
+        }
+        $args['paged']++;
+    } while (count($orders) === $args['limit']);
     if ($report) return $stats;
     foreach ($rows as $row) {
-        if ($row['kind'] === 'uber') queue_refresh($row['id'], $row['delivery']);
+        if ($row['kind'] === 'uber' && !$row['draft']) queue_refresh($row['id'], $row['delivery']);
     }
     return compact('rows','counts','total','methods','alerts');
 }
@@ -204,7 +199,12 @@ function detail($order, bool $kitchenTicket = false): array {
             $row['totals'][] = html_entity_decode(wp_strip_all_tags($line['label'].' '.$line['value']), ENT_QUOTES, 'UTF-8');
         }
         $row['paid'] = $order->is_paid();
-        $row['history'] = array_reverse((array)$order->get_meta('_md_history'));
+        $row['history'] = [];
+        foreach (array_reverse((array)$order->get_meta('_md_history')) as $event) {
+            if (is_array($event) && isset($event['text'], $event['by']) && is_numeric($event['at'] ?? null)) {
+                $row['history'][] = $event;
+            }
+        }
         $row['job'] = $order->get_meta('_md_job');
     }
     return $row;
@@ -219,14 +219,19 @@ function change(array $params): array {
             return detail($order);
         }
         if ($params['op'] === 'print') return print_order($order, $params['type'], $role);
-        if ($params['op'] !== 'update' || $params['version'] !== version($order)) {
+        if (($params['version'] ?? '') !== version($order)) {
             throw new \RuntimeException('The order has changed. Review the latest information.');
+        }
+        if ($params['op'] === 'cancelDelivery') {
+            if ($role === 'kitchen') throw new \RuntimeException('Permission denied.');
+            cancel_delivery($order);
+            return detail($order);
         }
         $value = sanitize_text_field($params['value']);
         $row = summary($order, $role);
         switch ($params['field']) {
             case 'stage':
-                if (!isset(STAGES[$value]) || $row['closed'] || $row['status'] === 'completed' || ($role === 'kitchen' && !in_array($value, ['prep','ready'], true))) break;
+                if (!isset(STAGES[$value]) || $row['closed'] || $row['stage'] === 'done' || ($role === 'kitchen' && !in_array($value, ['prep','ready'], true))) break;
                 $times = (array)$order->get_meta('_md_times');
                 $times[$value] = time();
                 $order->update_meta_data('_md_times', $times);
@@ -241,6 +246,9 @@ function change(array $params): array {
                 break;
             case 'status':
                 if ($role === 'kitchen' || $value === 'wc-checkout-draft' || !isset(wc_get_order_statuses()[$value])) break;
+                if ($value === 'wc-cancelled' && ($row['status'] === 'completed' || ($row['delivery']['status'] ?? '') === 'delivered')) {
+                    throw new \RuntimeException('This order has already been fulfilled.');
+                }
                 $message = (statuses()['wc-'.$order->get_status()] ?? $order->get_status()).' → '.statuses()[$value];
                 $order->set_status($value);
                 break;

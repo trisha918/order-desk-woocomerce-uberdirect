@@ -92,7 +92,12 @@ dialog label,.change { display:flex; align-items:center; justify-content:space-b
 .change input[name=reason] { min-width:135px }
 .option { padding-left:16px; color:var(--muted) }
 .note { margin-top:14px; font-weight:bold }
-#live a { color:var(--accent); margin:8px; text-decoration:underline }
+#live a { color:var(--accent); margin:8px 12px 8px 0; text-decoration:underline }
+.actions { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0 }
+.actions:empty { display:none }
+.danger { color:var(--red); border-color:var(--red) }
+.danger:hover { background:var(--rose); border-color:var(--red) }
+.details-link { color:var(--accent); font-weight:600; font-size:12px }
 #toast { position:fixed; bottom:22px; right:25px; background:#142c34; color:white; padding:12px 20px; border-radius:10px; visibility:hidden; max-width:90vw; z-index:10 }
 #toast.show { visibility:visible }
 dialog #toast { left:20px; right:20px; bottom:12px; text-align:center }

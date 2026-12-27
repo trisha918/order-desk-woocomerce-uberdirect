@@ -2,7 +2,7 @@
 Contributors: Mohammad Mohseni
 Requires PHP: 8.0
 Requires Plugins: woocommerce
-Stable tag: 1.0.1
+Stable tag: 1.0.2
 
 Order management for WooCommerce with branch permissions, Uber Direct tracking and kitchen printing.
 
@@ -20,7 +20,9 @@ Email: 3sha.org@gmail.com
 5. Open the dashboard from the admin menu or visit /order-desk/ on the site. Log in with the WordPress account. My settings controls the default view and branch, print preferences, sound, dark mode and compact layout.
 
 == Order management ==
-The default board shows open orders and recent completed orders. Use search, order status or a date range to find archived orders. Select an order to review details and available actions. The preparation stage and WooCommerce status are separate. Updating a WooCommerce status can trigger emails, payment-related actions or dispatch through other plugins.
+The default board shows orders placed today in the WordPress time zone. Open orders includes unfinished orders from earlier dates. Order history, search and date filters provide access to older records. Checkout drafts are available through the Checkout draft status filter.
+
+Select an order to review its preparation stage, WooCommerce status and Uber delivery. Mark ready updates the preparation stage. Cancel order changes WooCommerce status only. Cancel delivery requests cancellation from Uber for an eligible delivery before pickup. It leaves the WooCommerce order open. Uber may charge a cancellation fee. Updating a WooCommerce status can trigger emails, payment-related actions or dispatch through other plugins.
 
 Viewer: read-only order access.
 Kitchen: preparation details and kitchen tickets, without customer contact fields or prices.

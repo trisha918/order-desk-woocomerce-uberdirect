@@ -12,6 +12,7 @@ const dateAt = time => {
     return new Date((time+minutes*60)*1000);
 };
 const localDate = time => {
+    if (!Number.isFinite(dateAt(time).getTime())) return '—';
     const parts = new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(dateAt(time));
     const p = Object.fromEntries(parts.map(v=>[v.type,v.value]));
     return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
@@ -42,7 +43,7 @@ const kinds = {pickup:'Pickup',uber:'Uber Direct',other:'Other methods'};
 const sizes = {58:'58 mm',80:'80 mm',100:'100 mm',A4:'A4'};
 const reportAccess = Object.values(cfg.roles).some(r=>['admin','manager'].includes(r));
 let view = cfg.prefs.view;
-let filter = {branch:cfg.prefs.branch};
+let filter = {branch:cfg.prefs.branch,scope:view==='list'?'open':'today'};
 let page = 1, current, detail, request = 0, busy = false, timer, toastTimer, searchTimer;
 let lastIds = new Set();
 const sound = window.AudioContext ? new AudioContext() : null;
@@ -66,7 +67,8 @@ function layout() {
     document.body.className = [cfg.prefs.dark?'dark':'',cfg.prefs.compact?'compact':''].join(' ');
     app.innerHTML = `<aside>
         <div class="brand"><span>${cfg.logo?`<img src="${esc(cfg.logo)}" alt="">`:icon('box')}</span>${esc(cfg.name)}</div>
-        <nav>${btn('board','Order board','board')}${btn('list','Order list','list')}
+        <nav>${btn('board','Today’s board','board')}${btn('list','Open orders','list')}
+        ${btn('history','Order history','clock')}
         ${btn('attention','Needs attention <b id="alerts"></b>','alert')}
         ${reportAccess?btn('report','Reports','report'):''}</nav>
         <div id="saved"></div>
@@ -80,8 +82,9 @@ function layout() {
 }
 function toolbar() {
     const report = view==='report';
-    document.querySelector('#title').textContent = report?'Branch performance':filter.attention?'Needs attention':'Orders';
-    const selected = filter.attention?'attention':view;
+    const selected = filter.attention?'attention':filter.scope==='history'?'history':view;
+    const headings = {board:'Today’s orders',list:'Open orders',history:'Order history',attention:'Needs attention',report:'Branch performance'};
+    document.querySelector('#title').textContent = !report && !filter.attention && (filter.q||filter.status||filter.from||filter.to)?'Search results':headings[selected];
     document.querySelectorAll('nav button').forEach(el=>el.classList.toggle('active',el.dataset.action===selected));
     document.querySelector('#saved').innerHTML = cfg.prefs.saved.length ? '<small>Saved views</small>'+cfg.prefs.saved.map((v,i)=>btn('saved:'+i,esc(v.name),'save')).join('') : '';
     document.querySelector('#tools').innerHTML = `<section class="filters">
@@ -115,6 +118,7 @@ function orderCard(row) {
         <span class="shipping">${icon(row.kind==='pickup'?'store':'truck')}${shipment(row)}</span>
         ${row.warning?`<span class="warn">${icon('alert')}${esc(row.warning)}</span>`:''}
         <div class="bottom"><span>${icon('clock')}${when}</span><b>${esc(row.total||'')}</b></div>
+        <span class="details-link">View order →</span>
         </button>`;
 }
 function render() {
@@ -132,13 +136,13 @@ function render() {
     const board = stageNames.filter(s=>!filter.stage||s===filter.stage).map(stage=>`<section class="lane ${stage}">
         <h2><i></i>${cfg.stages[stage]} <small>${num(current.counts[stage])}</small></h2>
         ${rows.filter(r=>r.stage===stage).map(orderCard).join('')||'<div class="empty">No orders at this stage</div>'}</section>`).join('');
-    const list = `<div class="table"><table><thead><tr><th>Order</th><th>Customer</th><th>Branch</th><th>Status</th><th>Shipping</th><th>Ready by</th><th>Total</th></tr></thead>
-        <tbody>${rows.map(r=>`<tr><td>${btn('open:'+r.id,'#'+esc(r.number))}</td><td>${esc(r.name)}</td><td>${esc(cfg.branches[r.branch]||r.branch)}</td>
+    const list = `<div class="table"><table><thead><tr><th>Order</th><th>Placed</th><th>Customer</th><th>Branch</th><th>Status</th><th>Shipping</th><th>Ready by</th><th>Total</th></tr></thead>
+        <tbody>${rows.map(r=>`<tr><td>${btn('open:'+r.id,'#'+esc(r.number))}</td><td>${localDate(r.created).replace('T',' ')}</td><td>${esc(r.name)}</td><td>${esc(cfg.branches[r.branch]||r.branch)}</td>
         <td>${esc(cfg.status['wc-'+r.status])}<br><small>${cfg.stages[r.stage]}</small></td>
         <td>${shipment(r)}<br><small class="warn">${esc(r.warning)}</small></td><td>${r.draft?'—':clock(r.ready)}</td><td>${esc(r.total)}</td></tr>`).join('')}</tbody></table></div>`;
     content.innerHTML = (view==='list'?`<section class="counts">${counts}</section>`:'')+
         (view==='board'?`<div class="board">${board}</div>`:list)+
-        (!rows.length?'<p class="empty">No matching orders.</p>':'')+
+        (!rows.length?'<p class="empty">No matching orders. '+(view==='board'?btn('history','View order history'):'')+'</p>':'')+
         `<div class="pages">${page>1?btn('prev','Previous'):''}<span>${num(current.total)} ${current.total===1?'order':'orders'} · Page ${num(page)}</span>${page*32<current.total?btn('next','Next'):''}</div>`;
 }
 async function load(silent=false) {
@@ -189,19 +193,21 @@ function tracking(row) {
     const d = row.delivery;
     const c = d.courier || {};
     const link = (url,label) => /^https:\/\//i.test(url||'') ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${label}</a>` : '';
-    return `<h3>Uber Direct</h3><p>${shipment(row)} · Last update ${clock(d.at)}</p>
+    return `<h3>Uber Direct delivery</h3><p><strong>${shipment(row)}</strong> · Last update ${clock(d.at)}</p>
         ${d.stale?'<p class="warn">Tracking data is stale</p>':''}
-        <p>${[c.name,c.phone_number,c.vehicle_type,c.vehicle_make,c.vehicle_model,c.license_plate].filter(Boolean).map(esc).join(' · ')}</p>
-        <p>Pickup ETA ${clock(d.pickup)} · Delivery ETA ${clock(d.dropoff)}</p>
+        <p>${[c.name,c.phone_number,c.pin?'PIN '+c.pin:'',c.vehicle_type,c.vehicle_make,c.vehicle_model,c.license_plate].filter(Boolean).map(esc).join(' · ')}</p>
+        <p>${d.status==='delivered'?'Delivered '+localDate(d.delivered).replace('T',' '):'Pickup ETA '+clock(d.pickup)+' · Delivery ETA '+clock(d.dropoff)}</p>
         ${d.position?link('https://www.google.com/maps?q='+d.position.join(','),'Driver location'):''}
         ${link(d.tracking,'Track delivery')} ${link(d.proof?.picture,'Delivery photo')} ${link(d.proof?.signature,'Delivery signature')}
-        ${row.role!=='view'?btn('refresh','Refresh driver status','refresh'):''}`;
+        <div class="actions">${row.role!=='view'&&d.id?btn('refresh','Refresh driver status','refresh'):''}
+        ${row.role!=='view'&&d.canCancel?btn('cancelDelivery','Cancel delivery','','danger'):''}</div>`;
 }
 function showOrder(row) {
     detail = row;
     const edit = row.role!=='view' && !row.draft;
     const kitchen = row.role==='kitchen';
-    const stageOptions = kitchen?{prep:cfg.stages.prep,ready:cfg.stages.ready}:cfg.stages;
+    const canPrep = edit && !row.closed && row.stage!=='done';
+    const canCancel = edit && !kitchen && !row.closed && row.status!=='completed' && row.delivery.status!=='delivered';
     const field = (key, control) => `<div class="change">${control}${btn('change:'+key,'Apply')}</div>`;
     const job = {pending:'Queued for printing',claimed:'Sending to printer',failed:'Print error · Check manually',printed:'Sent to printer'};
     modal('Order #'+esc(row.number),`
@@ -209,6 +215,13 @@ function showOrder(row) {
         <p>${esc(cfg.branches[row.branch]||row.branch)} · ${esc(cfg.status['wc-'+row.status])} · ${cfg.stages[row.stage]}</p>
         <p>Placed ${localDate(row.created).replace('T',' ')} · ${esc(row.method)} ${row.target?' · Delivery '+localDate(row.target).replace('T',' '):''}</p>
         ${row.warning?'<p class="warn">'+esc(row.warning)+'</p>':''}
+        ${edit?`<div class="actions">
+            ${canPrep&&row.stage==='new'?btn('stageNow:prep','Start preparing'):''}
+            ${canPrep&&row.stage!=='ready'?btn('stageNow:ready','Mark ready','','primary'):''}
+            ${canPrep&&!kitchen&&row.stage==='ready'?btn('stageNow:done','Mark handed off','','primary'):''}
+            ${canCancel?btn('cancelOrder','Cancel order','','danger'):''}
+        </div>`:''}
+        ${row.kind==='uber'&&!kitchen&&!row.draft?`<div id="live">${tracking(row)}</div>`:''}
         ${kitchen?'':`<h3>Customer</h3><p>${esc(row.name)} · <bdi>${esc(row.phone)}</bdi> · ${esc(row.email)}</p>
             <p>${esc(row.address)}</p><p>${esc(row.payment)} · ${row.paid?'Paid':'Unpaid'} · ${esc(row.total)}</p>`}
         <h3>Order items</h3>
@@ -216,11 +229,9 @@ function showOrder(row) {
             ${item.options.map(option=>`<p class="option">${esc(option)}</p>`).join('')}`).join('')}
         ${row.note?`<p class="note">${esc(row.note)}</p>`:''}
         ${row.totals?.map(line=>'<p>'+esc(line)+'</p>').join('')||''}
-        ${row.kind==='uber'&&!kitchen&&!row.draft?`<div id="live">${tracking(row)}</div>`:''}
-        ${edit?`<h3>Manage order</h3>
-            ${row.closed||row.status==='completed'?'':field('stage',select('stage',stageOptions,row.stage,'Preparation stage'))}
-            ${field('ready',`<label>Ready by <input name="ready" type="datetime-local" value="${localDate(row.ready)}"></label>`)}
-            ${kitchen?'':field('status',select('status',Object.fromEntries(Object.entries(cfg.status).filter(([id])=>id!=='wc-checkout-draft')),'wc-'+row.status,'WooCommerce status'))}
+        ${edit?`<h3>Order settings</h3>
+            ${canPrep?field('ready',`<label>Ready by <input name="ready" type="datetime-local" value="${localDate(row.ready)}"></label>`):''}
+            ${kitchen?'':field('status',select('status',Object.fromEntries(Object.entries(cfg.status).filter(([id])=>id!=='wc-checkout-draft'&&(id!=='wc-cancelled'||canCancel||row.status==='cancelled'))),'wc-'+row.status,'WooCommerce status'))}
             ${row.role==='admin'?field('branch',select('branch',cfg.branches,row.branch,'Transfer branch')+'<input name="reason" placeholder="Transfer reason">'):''}
             <h3>Printing</h3><p>${job[row.job]||''}</p>
             <div class="print-buttons">${Object.entries(cfg.prints).filter(([type])=>!kitchen||type==='kitchen').map(([type,name])=>btn('print:'+type,name,'print',type===cfg.prefs.printer?'chosen':'')).join('')}</div>`:''}
@@ -258,22 +269,32 @@ async function action(key) {
     if (op==='save') return modal('Save filters','<input name="name" placeholder="View name">'+btn('saveView','Save','','primary'));
     if (op==='open') return showOrder(await api({op:'detail',id:value}));
     if (op==='print') return printPage(await api({op:'print',id:detail.id,type:value}));
-    if (op==='change'||op==='refresh') {
+    if (['change','refresh','stageNow','cancelOrder','cancelDelivery'].includes(op)) {
         const params = {op:'refresh',id:detail.id};
+        if (op==='stageNow') Object.assign(params,{op:'update',field:'stage',value,version:detail.version});
+        if (op==='cancelOrder') {
+            if (!confirm('Cancel WooCommerce order #'+detail.number+'? The Uber delivery will remain separate.')) return;
+            Object.assign(params,{op:'update',field:'status',value:'wc-cancelled',version:detail.version});
+        }
+        if (op==='cancelDelivery') {
+            if (!confirm('Cancel the Uber delivery for #'+detail.number+'? The order will stay open. Uber may charge a cancellation fee.')) return;
+            Object.assign(params,{op:'cancelDelivery',version:detail.version});
+        }
         if (op==='change') {
             const next = dialog.querySelector('[name='+value+']').value;
             if (!next) return notify('Select a value.');
-            if (value==='status'&&!confirm('Change order status to “'+cfg.status[next]+'”?')) return;
+            if (value==='status'&&!confirm('Change order status to “'+cfg.status[next]+'”?'+(next==='wc-cancelled'?' This will not cancel an Uber delivery.':''))) return;
             Object.assign(params,{op:'update',field:value,value:next,version:detail.version,reason:dialog.querySelector('[name=reason]')?.value});
         }
         try {
             showOrder(await api(params));
-            notify('Order updated.');
+            notify(op==='cancelDelivery'?'Uber delivery canceled.':op==='refresh'?'Driver status refreshed.':'Order updated.');
         } catch (e) {
             showOrder(await api({op:'detail',id:detail.id}));
             notify(e.message);
         }
-        return load();
+        load();
+        return;
     }
     if (['prefs','saveView','delete'].includes(op)) {
         const params = {op:'settings'};
@@ -284,7 +305,7 @@ async function action(key) {
         dialog.close();
         if (op==='prefs') {
             view=cfg.prefs.view;
-            filter={branch:cfg.prefs.branch};
+            filter={branch:cfg.prefs.branch,scope:view==='list'?'open':'today'};
             page=1;
             layout();
         } else toolbar();
@@ -293,15 +314,13 @@ async function action(key) {
     }
     if (op==='prev'||op==='next') page+=op==='prev'?-1:1;
     else if (op!=='reload') page=1;
-    if (op==='board'||op==='list') {
-        view=op;
-        delete filter.attention;
-        delete filter.stage;
-        if (filter.report) filter={branch:filter.branch};
+    if (['board','list','history'].includes(op)) {
+        view=op==='board'?'board':'list';
+        filter={branch:filter.branch,scope:op==='board'?'today':op==='list'?'open':'history'};
     }
     if (op==='attention') {
         view='list';
-        filter={branch:filter.branch,attention:'1'};
+        filter={branch:filter.branch,attention:'1',scope:'open'};
     }
     if (op==='report') {
         view=op;
@@ -312,10 +331,10 @@ async function action(key) {
         filter={...cfg.prefs.saved[value].filter};
     }
     if (op==='stage') filter.stage=filter.stage===value?'':value;
-    if (op==='reset') filter=view==='report'?{report:true,from:cfg.today,to:cfg.today}:{};
+    if (op==='reset') filter=view==='report'?{report:true,from:cfg.today,to:cfg.today}:{scope:filter.scope,attention:filter.attention};
     if (op==='today') filter.from=filter.to=cfg.today;
     if (op!=='reload') toolbar();
-    await load();
+    load();
 }
 document.addEventListener('click',async event=>{
     const button=event.target.closest('[data-action]');
@@ -332,6 +351,11 @@ document.addEventListener('submit',event=>event.preventDefault());
 document.querySelector('#app').addEventListener('input',event=>{
     if (!event.target.name) return;
     filter[event.target.name]=event.target.value;
+    if (view!=='report' && ['from','to','q','status'].includes(event.target.name)) {
+        const searching = filter.q || filter.from || filter.to || filter.status;
+        if (searching && !filter.attention) document.querySelector('#title').textContent='Search results';
+        else if (!filter.attention) document.querySelector('#title').textContent=filter.scope==='history'?'Order history':view==='board'?'Today’s orders':'Open orders';
+    }
     page=1;
     clearTimeout(searchTimer);
     searchTimer=setTimeout(()=>load(),event.target.name==='q'?350:0);
